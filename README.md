@@ -55,3 +55,7 @@ bootstrap.md の手順 1〜2 までを実装している。次は手順 3 以降
 - `infra/` の Terraform（GitHub・Vercel・Neon）と、ruleset による必須チェックの登録
 - `.github/dependabot.yml`、Preview 検証、Release Please のワークフロー
 - 障害時の連絡手順（bootstrap 8）
+
+## ライセンス
+
+[MIT](LICENSE)
