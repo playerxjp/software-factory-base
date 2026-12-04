@@ -25,7 +25,8 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: app
     ports:
-      - "5432:5432"
+      # ホストの外から開けないよう localhost にだけ公開する（開発用の固定パスワードのため）
+      - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:

@@ -12,6 +12,14 @@ function resolveBaseURL() {
   return "http://localhost:3000";
 }
 
+// 公開リポジトリの .env.example の値のままデプロイされるのを防ぐ（bootstrap 3.4）
+if (
+  process.env.VERCEL_ENV &&
+  (!process.env.BETTER_AUTH_SECRET || process.env.BETTER_AUTH_SECRET.startsWith("change-me"))
+) {
+  throw new Error("BETTER_AUTH_SECRET must be set to an environment-specific random value on Vercel");
+}
+
 export const auth = betterAuth({
   baseURL: resolveBaseURL(),
   database: prismaAdapter(prisma, { provider: "postgresql" }),
