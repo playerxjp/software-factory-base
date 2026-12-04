@@ -45,16 +45,15 @@ apps/web/              Next.js アプリ（画面・API）
 tests/e2e/             Playwright
 scripts/               開発環境の準備
 docs/designdoc/        機能ごとの設計メモ
-infra/                 Terraform（未作成。bootstrap 3 章）
+infra/                 Terraform（GitHub の設定。手順は infra/README.md）
 ```
 
 ## このリポジトリでまだ用意していないもの
 
 bootstrap.md の手順 1〜2 までを実装している。次は手順 3 以降で追加する。
 
-- `infra/` の Terraform（GitHub・Vercel・Neon）と、ruleset による必須チェックの登録
-- secret scanning・push protection・Dependabot security updates の有効化（現在は無効。`infra/github.tf` で管理する）
-- `.github/dependabot.yml`、Preview 検証、Release Please のワークフロー
+- `infra/` の Vercel・Neon（GitHub の設定は `infra/github.tf`。HCP Terraform での apply は [infra/README.md](infra/README.md)）
+- Preview 検証、Release Please のワークフロー
 - 障害時の連絡手順（bootstrap 8）
 
 ## ライセンス
