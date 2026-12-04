@@ -41,20 +41,38 @@ apps/web/              Next.js アプリ（画面・API）
   src/features/        機能ごとの業務ロジックと単体テスト
   src/server/db/       Prisma Client
   src/server/auth/     Better Auth の設定と権限確認
+  src/server/log.ts    構造化ログ
   prisma/              スキーマ・マイグレーション・シード
 tests/e2e/             Playwright
-scripts/               開発環境の準備
-docs/designdoc/        機能ごとの設計メモ
-infra/                 Terraform（GitHub の設定。手順は infra/README.md）
+scripts/               開発環境とクラウド環境の準備
+docs/designdoc/        機能ごとの設計メモ（_template.md から作る）
+docs/operations.md     リリース・障害対応・復元の手順
+infra/                 Terraform（GitHub・Vercel・Neon・QA エージェント）
+.github/workflows/     ci（全 PR）、preview-checks・release・deploy-production（既定では動かない）
 ```
 
-## このリポジトリでまだ用意していないもの
+## サンプルとしての位置づけ
 
-bootstrap.md の手順 1〜2 までを実装している。次は手順 3 以降で追加する。
+このリポジトリは bootstrap.md の参考実装で、外部サービスには接続していない。手順 1〜2（ローカル開発と CI）は動作を確認済み。手順 3 以降（Vercel・Neon・リリース・QA）は**コードだけ**を置いており、このリポジトリでは実行していない。
 
-- `infra/` の Vercel・Neon（GitHub の設定は `infra/github.tf`。HCP Terraform での apply は [infra/README.md](infra/README.md)）
-- Preview 検証、Release Please のワークフロー
-- 障害時の連絡手順（bootstrap 8）
+| bootstrap | ファイル | このリポジトリでの状態 |
+|---|---|---|
+| 1〜2 | アプリ、`compose.yaml`、`.devcontainer/`、`ci.yml` | 動作確認済み（Dev Container は未確認） |
+| 3 | `infra/*.tf`、`.github/dependabot.yml` | `terraform validate` のみ。apply していない |
+| 5 | `scripts/claude-cloud-setup.sh` | 未実行 |
+| 6.1・6.2 | `preview-checks.yml` | 無効 |
+| 7 | `release.yml`、`deploy-production.yml`、`release-please-config.json` | 無効 |
+| 8 | `src/server/log.ts`、`ClientErrorReporter`、`docs/operations.md` | 単体では動作。連絡手順は空欄 |
+| 9.3 | `infra/anthropic.tf` | `enable_qa_agent = false` で何も作らない |
+| 9.2 | QA セッションを起動するワークフロー | 含めていない |
+
+### 自分の環境で使うには
+
+1. [infra/README.md](infra/README.md) の手順で HCP Terraform のワークスペースと変数を用意し、apply する。GitHub の環境（preview・staging・production）と、その変数・秘密情報も Terraform が作る。
+2. Vercel の Marketplace で Neon 連携を検証用プロジェクトに追加し、PR ごとのブランチの分岐元を `preview-base` にする。
+3. Release Please 用の GitHub App を作って対象リポジトリだけにインストールし、リポジトリ変数 `RELEASE_APP_CLIENT_ID` と秘密情報 `RELEASE_APP_PRIVATE_KEY` を登録する。
+4. リポジトリ変数 `ENABLE_DEPLOYMENT_WORKFLOWS` を `true` にすると、`preview-checks`・`release`・`deploy-production` が動き始める。
+5. `docs/operations.md` の空欄（問い合わせ窓口・担当者）を埋める。
 
 ## ライセンス
 

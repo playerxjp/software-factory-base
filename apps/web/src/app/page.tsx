@@ -1,9 +1,20 @@
 import { prisma } from "@/server/db";
 
-// サンプルデータを画面で確認する（bootstrap の開発開始の完了条件）
 export const dynamic = "force-dynamic";
 
+// チームの一覧は開発用 DB と PR 専用 DB のサンプルデータを確かめるためのもの。
+// staging・production（VERCEL_ENV=production）では表示しない。
+const showSampleData = process.env.VERCEL_ENV !== "production";
+
 export default async function HomePage() {
+  if (!showSampleData) {
+    return (
+      <main>
+        <h1>Software Factory</h1>
+      </main>
+    );
+  }
+
   const organizations = await prisma.organization.findMany({
     orderBy: { createdAt: "asc" },
     include: { _count: { select: { members: true } } },
