@@ -8,8 +8,8 @@ import {
 
 resource "github_repository" "this" {
   name        = var.repository_name
-  description = "TypeScript モノレポで始める Software Factory の参考実装"
-  visibility  = "public"
+  description = var.repository_description
+  visibility  = var.repository_visibility
 
   has_issues   = true
   has_projects = true
