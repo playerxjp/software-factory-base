@@ -17,6 +17,11 @@
 | `pnpm verify` | `prisma generate` → `biome ci` → 型チェック → `test` → `next build`。PR の必須 CI と同じ |
 | `E2E_BASE_URL=<URL> pnpm e2e` | 起動済みアプリに対する Playwright。URL は必ず明示する |
 
+依存関係を追加するときの注意（pnpm 12）:
+
+- 公開から1日未満のバージョンはインストールできない（`minimumReleaseAge`）。最新版が拒否されたら1つ前の版を使うか、翌日に入れる。
+- インストール時にスクリプトを実行するパッケージは `pnpm approve-builds <パッケージ名>` で個別に許可し、`pnpm-workspace.yaml` の `allowBuilds` をレビューに含める。`--all` で一括許可しない。
+
 必要な環境変数は `.env.example` を参照する。`apps/web/.env` は `setup:dev` が作り、コミットしない。
 
 ## 実装の約束

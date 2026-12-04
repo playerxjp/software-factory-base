@@ -1,10 +1,7 @@
 packages:
   - "apps/*"
 
-onlyBuiltDependencies:
-  - "@biomejs/biome"
-  - "@prisma/engines"
-  - "esbuild"
-  - "lefthook"
-  - "prisma"
-  - "sharp"
+allowBuilds:
+  "@prisma/engines": true
+  esbuild: true
+  prisma: true
