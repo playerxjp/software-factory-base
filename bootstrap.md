@@ -94,10 +94,10 @@ pnpm-lock.yaml           依存関係の固定
 
 ### 1.1 miseでツールを揃える
 
-初回の担当者はmiseをインストールし、リポジトリのルートで採用する系列を決めて完全なバージョンを記録する。次はNode.js 24、pnpm 10、Terraform 1.15、Lefthook 2系列を選ぶ場合の例。生成された `mise.toml` と、同じpnpm版を指定したルートの `package.json` の `packageManager` を一緒にコミットする。
+初回の担当者はmiseをインストールし、リポジトリのルートで採用する系列を決めて完全なバージョンを記録する。次はNode.js 26（LTS）、pnpm 12、Terraform 1.17、Lefthook 2系列を選ぶ場合の例。生成された `mise.toml` と、同じpnpm版を指定したルートの `package.json` の `packageManager` を一緒にコミットする。
 
 ```sh
-mise use --pin node@24 pnpm@10 terraform@1.15 lefthook@2
+mise use --pin node@26 pnpm@12 terraform@1.17 lefthook@2
 mise current
 ```
 

@@ -1,0 +1,47 @@
+name: 不具合
+description: 期待と異なる挙動を報告する
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        個人情報・トークン・招待URLは書かない。ログを貼る場合は該当部分だけを、個人情報を除いて書き写す。
+  - type: dropdown
+    id: environment
+    attributes:
+      label: 環境
+      options:
+        - production
+        - staging
+        - Preview
+        - ローカル
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版
+      description: タグ・コミット SHA・リクエスト ID など分かるもの
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現手順
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待した挙動
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 実際の挙動
+      description: 表示されたメッセージ、スクリーンショット、該当するログ
+    validations:
+      required: true
