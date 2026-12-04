@@ -1,0 +1,145 @@
+# 成功した staging の実行を指定して、同じコミットを本番へ出す（bootstrap 7 手順 4・5）。
+# 担当者が手動で起動し、production 環境の承認者が承認してから進む。
+name: deploy-production
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_run_id:
+        description: release ワークフローの成功した実行 ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+# 本番リリースは直列に処理する。実行中のものは取り消さない
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  verify-candidate:
+    if: vars.ENABLE_DEPLOYMENT_WORKFLOWS == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Check the staging run, tag and commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.staging_run_id }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}")
+          path=$(jq -r .path <<<"$run")
+          sha=$(jq -r .head_sha <<<"$run")
+          if [ "$path" != ".github/workflows/release.yml" ]; then
+            echo "Run ${RUN_ID} is not a release run (${path})" >&2; exit 1
+          fi
+
+          staging=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/jobs" --jq '.jobs[] | select(.name == "staging") | .conclusion')
+          if [ "$staging" != "success" ]; then
+            echo "The staging job of run ${RUN_ID} did not succeed (${staging:-not run})" >&2; exit 1
+          fi
+
+          tag=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v" \
+            --jq "[.[] | select(.object.sha == \"${sha}\") | .ref | sub(\"refs/tags/\"; \"\")][0] // empty")
+          if [ -z "$tag" ]; then
+            echo "No release tag points at ${sha}" >&2; exit 1
+          fi
+
+          # 新しい版がすでに出ていれば、古い候補は出さない
+          latest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          if [ "$latest" != "$tag" ]; then
+            echo "${tag} is not the latest release (${latest}). Refusing to deploy an older version." >&2; exit 1
+          fi
+
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: verify-candidate
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      TAG: ${{ needs.verify-candidate.outputs.tag }}
+      SHA: ${{ needs.verify-candidate.outputs.sha }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.verify-candidate.outputs.sha }}
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+      - run: mise exec -- pnpm install --frozen-lockfile
+
+      - name: Resolve the production database
+        id: db
+        run: |
+          url=$(mise exec -- pnpm dlx neonctl@9 connection-string "${{ vars.NEON_BRANCH }}" --project-id "${{ vars.NEON_PROJECT_ID }}")
+          echo "::add-mask::$url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      # migrate status は未適用のマイグレーションがあると 0 以外で終わる
+      - name: Check migration status
+        id: status
+        working-directory: apps/web
+        env:
+          DATABASE_URL: ${{ steps.db.outputs.url }}
+          DATABASE_URL_UNPOOLED: ${{ steps.db.outputs.url }}
+        run: |
+          mise exec -- pnpm exec prisma generate
+          if mise exec -- pnpm exec prisma migrate status; then
+            echo "pending=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 適用直前の状態をバックアップ用ブランチに残す。前回分は削除して置き換える（bootstrap 7・10）
+      - name: Create a backup branch before migrating
+        if: steps.status.outputs.pending == 'true'
+        run: |
+          project="${{ vars.NEON_PROJECT_ID }}"
+          mise exec -- pnpm dlx neonctl@9 branches delete backup-before-release --project-id "$project" || true
+          mise exec -- pnpm dlx neonctl@9 branches create --name backup-before-release --parent "${{ vars.NEON_BRANCH }}" --project-id "$project"
+
+      - name: Migrate the production database
+        if: steps.status.outputs.pending == 'true'
+        working-directory: apps/web
+        env:
+          DATABASE_URL: ${{ steps.db.outputs.url }}
+          DATABASE_URL_UNPOOLED: ${{ steps.db.outputs.url }}
+        run: mise exec -- pnpm exec prisma migrate deploy
+
+      - name: Deploy to production
+        id: deploy
+        run: |
+          mise exec -- pnpm dlx vercel@68 pull --yes --environment=production --token "$VERCEL_TOKEN"
+          mise exec -- pnpm dlx vercel@68 build --prod --token "$VERCEL_TOKEN"
+          url=$(mise exec -- pnpm dlx vercel@68 deploy --prebuilt --prod --token "$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - run: mise exec -- pnpm exec playwright install --with-deps chromium
+
+      - name: Smoke test production
+        env:
+          E2E_BASE_URL: ${{ vars.PRODUCTION_URL }}
+        run: mise exec -- pnpm e2e --grep-invert @seed --project chromium
+
+      - name: Record the release
+        if: always()
+        run: |
+          {
+            echo "### Production"
+            echo "- Tag: \`$TAG\`"
+            echo "- Commit: \`$SHA\`"
+            echo "- Deployment: ${{ steps.deploy.outputs.url || '未デプロイ' }}"
+            echo "- Migrations applied: ${{ steps.status.outputs.pending || 'unknown' }}"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

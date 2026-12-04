@@ -1,0 +1,117 @@
+# main への push で Release PR を更新し、リリースが作られたら同じコミットを staging で検証する（bootstrap 7 手順 1〜3）。
+# Vercel・Neon・GitHub App を用意し、リポジトリ変数 ENABLE_DEPLOYMENT_WORKFLOWS を true にするまで動かない。
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    if: vars.ENABLE_DEPLOYMENT_WORKFLOWS == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      # Release PR にも必須 CI が走るよう、GITHUB_TOKEN ではなくリポジトリ限定の GitHub App のトークンを使う
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app-token
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # PR 専用 DB の分岐元に main のマイグレーションを反映し、スキーマ差分の基準にする（bootstrap 6.2）
+  migrate-preview-base:
+    if: vars.ENABLE_DEPLOYMENT_WORKFLOWS == 'true'
+    runs-on: ubuntu-latest
+    environment: preview
+    env:
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+      - run: mise exec -- pnpm install --frozen-lockfile
+      - name: Migrate preview-base
+        working-directory: apps/web
+        run: |
+          url=$(mise exec -- pnpm dlx neonctl@9 connection-string "${{ vars.NEON_BASE_BRANCH }}" --project-id "${{ vars.NEON_PROJECT_ID }}")
+          echo "::add-mask::$url"
+          export DATABASE_URL="$url" DATABASE_URL_UNPOOLED="$url"
+          mise exec -- pnpm exec prisma generate
+          mise exec -- pnpm exec prisma migrate deploy
+
+  staging:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    environment: staging
+    concurrency:
+      group: staging
+      cancel-in-progress: false
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+      SHA: ${{ needs.release-please.outputs.sha }}
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.release-please.outputs.sha }}
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3.6.3
+      - run: mise exec -- pnpm install --frozen-lockfile
+
+      - name: Migrate the staging database
+        working-directory: apps/web
+        run: |
+          url=$(mise exec -- pnpm dlx neonctl@9 connection-string "${{ vars.NEON_BRANCH }}" --project-id "${{ vars.NEON_PROJECT_ID }}")
+          echo "::add-mask::$url"
+          export DATABASE_URL="$url" DATABASE_URL_UNPOOLED="$url"
+          mise exec -- pnpm exec prisma generate
+          mise exec -- pnpm exec prisma migrate deploy
+
+      # 検証用プロジェクトの production ターゲットが固定 staging（bootstrap 3.4）
+      - name: Deploy to staging
+        id: deploy
+        run: |
+          mise exec -- pnpm dlx vercel@68 pull --yes --environment=production --token "$VERCEL_TOKEN"
+          mise exec -- pnpm dlx vercel@68 build --prod --token "$VERCEL_TOKEN"
+          url=$(mise exec -- pnpm dlx vercel@68 deploy --prebuilt --prod --token "$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - run: mise exec -- pnpm exec playwright install --with-deps chromium
+
+      # staging にはテストユーザーとサンプルデータがないため、seed に依存しないテストだけを流す
+      - name: Smoke test staging
+        env:
+          E2E_BASE_URL: ${{ steps.deploy.outputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: mise exec -- pnpm e2e --grep-invert @seed
+
+      # 本番ジョブはこの記録（タグ・SHA・成功した実行）を照合する
+      - name: Record the release candidate
+        if: always()
+        run: |
+          {
+            echo "### Staging"
+            echo "- Tag: \`$TAG\`"
+            echo "- Commit: \`$SHA\`"
+            echo "- Deployment: ${{ steps.deploy.outputs.url || '未デプロイ' }}"
+            echo "- Result: ${{ job.status }}"
+            echo "- 本番へ出すには deploy-production をこの実行 ID（\`${{ github.run_id }}\`）で起動する"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -11,5 +11,19 @@ terraform {
       source  = "integrations/github"
       version = "6.13.0"
     }
+    vercel = {
+      source  = "vercel/vercel"
+      version = "5.30.1"
+    }
+    # β版のため完全なバージョンで固定する（bootstrap 3.1）
+    neon = {
+      source  = "neondatabase/neon"
+      version = "0.19.0-beta.5"
+    }
+    # β版。QA エージェント（bootstrap 9.3）
+    anthropic = {
+      source  = "anthropics/anthropic"
+      version = "0.1.0"
+    }
   }
 }

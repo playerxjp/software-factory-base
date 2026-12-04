@@ -16,6 +16,7 @@
 | `pnpm test` | Vitest の単体テスト |
 | `pnpm verify` | `prisma generate` → `biome ci` → 型チェック → `test` → `next build`。PR の必須 CI と同じ |
 | `E2E_BASE_URL=<URL> pnpm e2e` | 起動済みアプリに対する Playwright。URL は必ず明示する |
+| `E2E_BASE_URL=<URL> pnpm e2e --grep-invert @seed` | サンプルデータのない環境（staging・本番）向け。`@seed` はサンプルデータが必要なテスト |
 
 依存関係を追加するときの注意（pnpm 12）:
 
@@ -32,7 +33,7 @@
 - **業務ロジックは `src/features/` に置く。** Server Action と Route Handler は入力検証・認可・呼び出しだけにし、判定や計算は `src/features/` の関数にして Vitest で試す。
 - **DB アクセスは `src/server/db/` のクライアントを経由する。** `src/server/db/generated/` を直接 import しない。
 - **結果の返し方をそろえる。** Server Action は成功時のデータか、利用者に見せる理由（例 `expired`）を返す。想定外の例外はそのまま投げ、`error.tsx` とログで扱う。
-- **ログは構造化する。** サーバー側の主要操作は `operation`・`outcome`・`requestId`・`releaseSha` を JSON で出す。URL・トークン・入力値・個人情報はログに出さない。
+- **ログは構造化する。** サーバー側の主要操作は `src/server/log.ts` の `log.info` / `log.error` で `operation`・`outcome`・`requestId` を出す（`releaseSha` は自動で付く）。URL・トークン・入力値・個人情報はログに出さない。
 
 ## DB の約束
 
