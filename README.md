@@ -53,6 +53,7 @@ infra/                 Terraform（未作成。bootstrap 3 章）
 bootstrap.md の手順 1〜2 までを実装している。次は手順 3 以降で追加する。
 
 - `infra/` の Terraform（GitHub・Vercel・Neon）と、ruleset による必須チェックの登録
+- secret scanning・push protection・Dependabot security updates の有効化（現在は無効。`infra/github.tf` で管理する）
 - `.github/dependabot.yml`、Preview 検証、Release Please のワークフロー
 - 障害時の連絡手順（bootstrap 8）
 
