@@ -20,7 +20,7 @@
     "auth:generate": "pnpm --filter web exec pnpm dlx @better-auth/cli@1 generate --config src/server/auth/index.ts --yes"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.3.0",
     "@playwright/test": "1.65.2",
