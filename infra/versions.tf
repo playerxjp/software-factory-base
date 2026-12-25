@@ -23,7 +23,7 @@ terraform {
     # β版。QA エージェント（bootstrap 9.3）
     anthropic = {
       source  = "anthropics/anthropic"
-      version = "0.1.0"
+      version = "0.5.1"
     }
   }
 }
